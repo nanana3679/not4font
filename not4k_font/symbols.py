@@ -6,8 +6,10 @@ from shapely.affinity import scale, translate
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
-from .geometry import DIAGONAL_COS, DIAGONAL_RUN, DIAGONAL_SIN, pieces_of, polygon, rectangle
-from .glyphs import BOLD, REGULAR, draw_three, draw_two
+from .geometry import (
+    CORNER_HEIGHT, DIAGONAL_COS, DIAGONAL_RUN, DIAGONAL_SIN, offset_edges, pieces_of, polygon, rectangle,
+)
+from .glyphs import BOLD, REGULAR, draw_s, draw_three, draw_two
 from .spacing import cut_overlaps, symbol_pair_shift
 
 TAIL_DEPTH = 12
@@ -83,6 +85,87 @@ def less_than(weight):
     height = {REGULAR: 70, BOLD: 74}[weight]
     upper = diagonal_bar(height / 2, weight.diagonal_across, bottom=50)
     return upper.union(scale(upper, yfact=-1, origin=(0, 50)))
+
+
+def dollar(weight):
+    """Keep the S intact and attach the stem at its top and bottom."""
+    body = draw_s(weight)
+    center = body.bounds[2] / 2
+    half_stem = weight.stacked_horizontal * 0.31
+    left, right = center - half_stem, center + half_stem
+    join = weight.stacked_horizontal / 2
+    return unary_union([body, box(left, -12, right, join), box(left, 100 - join, right, 112)])
+
+
+def caret(weight):
+    """Use the horizontal chevron's stroke angle, with the tip just above cap height."""
+    top = 104
+    height = 46
+    bottom = top - height
+    run = height * DIAGONAL_RUN
+    # Leave an open notch even in the short Bold caret.
+    across = weight.diagonal_across * 0.65
+    return polygon([
+        (0, bottom), (run, top), (2 * run, bottom),
+        (2 * run - across, bottom), (run, top - across / DIAGONAL_RUN), (across, bottom),
+    ])
+
+
+def tilde_strokes(weight):
+    """Draw both diagonal strokes and the stem between the same two horizontal guides."""
+    height, angle_degrees = {REGULAR: (43.8, 45.18), BOLD: (50.8, 45.84)}[weight]
+    top = 50 + height / 2
+    bottom = 100 - top
+    angle = math.radians(angle_degrees)
+    run = height / math.tan(angle)
+    # Match the 4's diagonal thickness perpendicular to the stroke, and the H's stem width.
+    diagonal_cap = weight.diagonal / math.sin(angle)
+    stem_right = run + diagonal_cap
+    stem_left = stem_right - weight.stem
+    center_x = (stem_left + stem_right) / 2
+    stem = box(stem_left, bottom, stem_right, top)
+    left = polygon([
+        (0, bottom), (diagonal_cap, bottom),
+        (stem_right, top), (run, top),
+    ])
+    right = scale(left, xfact=-1, yfact=-1, origin=(center_x, 50))
+    return left, stem, right
+
+
+def tilde(weight):
+    return unary_union(tilde_strokes(weight))
+
+
+def angular_ring(left, width, height, stroke):
+    """Use the O's 52-degree corners and offset every edge by the same amount."""
+    corner = height * (CORNER_HEIGHT / 100)
+    run = corner * DIAGONAL_RUN
+    bottom, top = 50 - height / 2, 50 + height / 2
+    right = left + width
+    outside = [
+        (left + run, bottom), (right - run, bottom), (right, bottom + corner), (right, top - corner),
+        (right - run, top), (left + run, top), (left, top - corner), (left, bottom + corner),
+    ]
+    return polygon(outside).difference(polygon(offset_edges(outside, -stroke)))
+
+
+def at_sign(weight):
+    """Join the inner O and the open outer ring at the O's bottom stroke."""
+    outer_width, outer_ratio, inner_width, inner_ratio, stroke = {
+        REGULAR: (78, 0.98, 38, 0.94, 9),
+        BOLD: (84, 1, 36, 1, 14),
+    }[weight]
+    outer_height = outer_width / outer_ratio
+    inner_height = inner_width / inner_ratio
+    rim = angular_ring(0, outer_width, outer_height, stroke)
+    core = angular_ring((outer_width - inner_width) / 2, inner_width, inner_height, stroke)
+    bottom = core.bounds[1]
+
+    # Open the lower-right rim and keep the tail level with the base of the O.
+    rim = rim.difference(box(outer_width * 0.69, rim.bounds[1] - 1, outer_width + 1, bottom))
+    tail_start = core.bounds[2] - inner_height * CORNER_HEIGHT / 100 * DIAGONAL_RUN
+    tail = box(tail_start, bottom, outer_width - stroke / 2, bottom + stroke)
+    return unary_union([rim, core, tail])
 
 
 def percent(weight):
@@ -266,7 +349,7 @@ def hollow_trill_diamond(weight):
     return diamond.difference(diamond.buffer(-stroke, join_style="mitre"))
 
 
-SYMBOLS = ".…,:;-/%+()'\"!?#&×·—=←→↑↓[]\\`*◇◆<>"
+SYMBOLS = ".…,:;-/%+()'\"!?#&×·—=←→↑↓[]\\`*◇◆<>$^~@"
 
 # Comma tails hang outside the spacing body, on the (left, right), so spacing is measured from the heads.
 TAIL_OVERHANGS = {",": (TAIL_RUN, 0), ";": (TAIL_RUN, 0), "'": (TAIL_RUN, 0), '"': (TAIL_RUN, 0), "`": (0, TAIL_RUN)}
@@ -320,6 +403,10 @@ def build_symbols(weight):
         "◆": trill_diamond(weight),
         "<": less,
         ">": reflect(less),
+        "$": dollar(weight),
+        "^": caret(weight),
+        "~": tilde(weight),
+        "@": at_sign(weight),
     }
     outlines, bodies = {}, {}
     for char, shape in shapes.items():

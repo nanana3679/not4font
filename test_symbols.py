@@ -7,7 +7,7 @@ from shapely.geometry import LineString, Polygon, box
 from export_fonts import WEIGHTS
 from not4k_font.geometry import CORNER_HEIGHT, DIAGONAL_RUN, DIAGONAL_SIN, DIAGONAL_TAN, pieces_of
 from not4k_font.glyphs import draw_three
-from not4k_font.symbols import AMPERSAND_LEG_TOP, SYMBOLS, build_symbols
+from not4k_font.symbols import AMPERSAND_LEG_TOP, SYMBOLS, build_symbols, tilde_strokes
 
 DIAGONAL_DEGREES = math.degrees(math.atan(DIAGONAL_TAN))
 # Diagonal lines are the two edges of each slanted stroke or arrowhead, plus the stencil cuts the slash of % leaves on
@@ -55,10 +55,49 @@ class SymbolShapeTest(unittest.TestCase):
             # ? reuses the upper half of 2, whose diagonal starts one unit inside its bottom bar (about 52.7 degrees).
             # ◇ and ◆ keep the 5:1 aspect of the game's trill note, which the owner chose over 52-degree edges.
             # # stands its diagonals up to 68 degrees, which the owner chose.
-            for char in SYMBOLS.replace("?", "").replace("◇", "").replace("◆", "").replace("#", ""):
+            # ~ uses full-height diagonal strokes with their own slope, tested separately.
+            for char in (char for char in SYMBOLS if char not in "?◇◆#~"):
                 with self.subTest(style=style, char=char):
                     for start, end in edges(outlines[char]):
                         self.assertIn(edge_kind(start, end), ("horizontal", "vertical", "diagonal"))
+
+    def test_tilde_uses_three_strokes_with_the_same_full_height(self):
+        expected_geometry = {"Regular": (43.8, 45.18), "Bold": (50.8, 45.84)}
+        for style, weight, _ in WEIGHTS:
+            outlines, _ = build_symbols(weight)
+            wave = outlines["~"]
+            left, stem, right = tilde_strokes(weight)
+            width, bottom, top = wave.bounds[2], wave.bounds[1], wave.bounds[3]
+            thickness = weight.stem
+            center = (width / 2, 50)
+            expected_height, expected_angle = expected_geometry[style]
+            with self.subTest(style=style):
+                self.assertTrue(wave.is_valid)
+                self.assertEqual(wave.geom_type, "Polygon")
+                self.assertFalse(wave.interiors)
+                self.assertAlmostEqual(top - bottom, expected_height)
+                self.assertAlmostEqual(ink_width_at(stem, 50), thickness)
+                for actual, expected in zip(wave.centroid.coords[0], center, strict=True):
+                    self.assertAlmostEqual(actual, expected)
+                self.assertAlmostEqual(scale(left, xfact=-1, yfact=-1, origin=center)
+                                       .symmetric_difference(right).area, 0)
+                for stroke in (left, stem, right):
+                    self.assertEqual(stroke.bounds[1::2], (bottom, top))
+                    self.assertAlmostEqual(ink_width_at(stroke, bottom), ink_width_at(stroke, top))
+                    self.assertGreater(ink_width_at(stroke, bottom), thickness * 0.95)
+                    self.assertAlmostEqual(stroke.difference(wave).area, 0)
+
+                # The diagonal flanks run from guide to guide at the same slope.
+                for arm in (left, right):
+                    flanks = [sorted((start, end)) for start, end in edges(arm) if start[1] != end[1]]
+                    (lower_a, upper_a), (lower_b, upper_b) = flanks
+                    for low, high in flanks:
+                        self.assertEqual((low[1], high[1]), (bottom, top))
+                    self.assertAlmostEqual(upper_a[0] - lower_a[0], upper_b[0] - lower_b[0])
+                    angle = math.atan2(top - bottom, upper_a[0] - lower_a[0])
+                    self.assertAlmostEqual(math.degrees(angle), expected_angle)
+                    self.assertAlmostEqual(ink_width_at(arm, bottom) * math.sin(angle), weight.diagonal)
+                    self.assertGreater(arm.intersection(stem).area, thickness ** 2 / 4)
 
     def test_square_cornered_symbols_have_diagonals_only_on_strokes(self):
         for style, weight, _ in WEIGHTS:
