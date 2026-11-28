@@ -9,7 +9,7 @@ from shapely.ops import unary_union
 from .geometry import (
     CORNER_HEIGHT, DIAGONAL_COS, DIAGONAL_RUN, DIAGONAL_SIN, offset_edges, pieces_of, polygon, rectangle,
 )
-from .glyphs import BOLD, REGULAR, draw_four, draw_s, draw_three, draw_two
+from .glyphs import BOLD, REGULAR, draw_s, draw_three, draw_two
 from .spacing import cut_overlaps, symbol_pair_shift
 
 TAIL_DEPTH = 12
@@ -111,41 +111,29 @@ def caret(weight):
     ])
 
 
-def tilde(weight):
-    """Join the rising ends with a vertical stroke, trimming the mitres to the same height."""
-    half_stroke = weight.stacked_horizontal * 0.35
-    half_height = 17 + half_stroke
-    half_width = (half_height + 6) * DIAGONAL_RUN
-    tip_rise = weight.stacked_horizontal
-    tip_run = tip_rise * DIAGONAL_RUN
-    path = LineString([
-        (-tip_run, 44 - tip_rise), (half_width, 50 + half_height),
-        (half_width, 50 - half_height), (2 * half_width + tip_run, 56 + tip_rise),
+def tilde_strokes(weight):
+    """Draw both diagonal strokes and the stem between the same two horizontal guides."""
+    height, angle_degrees = {REGULAR: (43.8, 45.18), BOLD: (50.8, 45.84)}[weight]
+    top = 50 + height / 2
+    bottom = 100 - top
+    angle = math.radians(angle_degrees)
+    run = height / math.tan(angle)
+    # Match the 4's diagonal thickness perpendicular to the stroke, and the H's stem width.
+    diagonal_cap = weight.diagonal / math.sin(angle)
+    stem_right = run + diagonal_cap
+    stem_left = stem_right - weight.stem
+    center_x = (stem_left + stem_right) / 2
+    stem = box(stem_left, bottom, stem_right, top)
+    left = polygon([
+        (0, bottom), (diagonal_cap, bottom),
+        (stem_right, top), (run, top),
     ])
-    ink = path.buffer(half_stroke, cap_style="flat", join_style="mitre")
-    width = 2 * half_width
-    wave = ink.intersection(box(0, 50 - half_height, width, 50 + half_height))
+    right = scale(left, xfact=-1, yfact=-1, origin=(center_x, 50))
+    return left, stem, right
 
-    # Extend each 52-degree flank to a point at its end's center, then flatten the lower/upper corner it leaves.
-    tip_width = half_stroke / DIAGONAL_SIN
-    tip_height = half_stroke / DIAGONAL_COS
-    left = polygon([(-tip_width, 44), (0, 44 - tip_height), (0, 44 + tip_height)])
-    cut = box(-tip_width, 0, tip_width, 44 - 2 * tip_height / 3)
-    center = (half_width, 50)
-    right = scale(left, xfact=-1, yfact=-1, origin=center)
-    opposite_cut = scale(cut, xfact=-1, yfact=-1, origin=center)
-    pointed = unary_union([wave, left, right]).difference(unary_union([cut, opposite_cut]))
 
-    four = draw_four(weight)
-    four_left, four_bottom, _, four_top = four.bounds
-    edge = LineString([(four_left, four_bottom), (four_left, four_top)])
-    four_tip = four.intersection(edge).bounds[1]
-    aligned = translate(four, xoff=-tip_width - four_left, yoff=44 - four_tip)
-    # At this cut, the 4's horizontal edge meets the inner flank of the wave.
-    tip_region = box(-tip_width, 0, tip_width, 100)
-    tip_cut = tip_region.difference(aligned)
-    other_tip_cut = scale(tip_cut, xfact=-1, yfact=-1, origin=center)
-    return pointed.difference(tip_cut.union(other_tip_cut))
+def tilde(weight):
+    return unary_union(tilde_strokes(weight))
 
 
 def angular_ring(left, width, height, stroke):
