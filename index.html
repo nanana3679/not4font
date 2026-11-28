@@ -6,19 +6,19 @@
 <meta name="color-scheme" content="light dark">
 <title>NOT4FONT 써 보기</title>
 <link rel="icon" href="data:,">
-<link rel="preload" href="fonts/NOT4FONT-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/NOT4FONT-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/NOT4FONT-Regular.woff2?v=c632542c84e4" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/NOT4FONT-Bold.woff2?v=c632542c84e4" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face {
   font-family: "NOT4FONT";
-  src: url("fonts/NOT4FONT-Regular.woff2") format("woff2");
+  src: url("fonts/NOT4FONT-Regular.woff2?v=c632542c84e4") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: block;
 }
 @font-face {
   font-family: "NOT4FONT";
-  src: url("fonts/NOT4FONT-Bold.woff2") format("woff2");
+  src: url("fonts/NOT4FONT-Bold.woff2?v=c632542c84e4") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: block;
@@ -204,6 +204,8 @@ body[data-weight="both"] .grid { grid-template-columns: repeat(auto-fill, minmax
 .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 12px 4px 10px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .glyphs { display: flex; gap: 14px; }
 .g { display: block; font-size: 44px; padding: 0 0.06em; }
+body[data-weight="both"] .cell[title="U+007E"] .glyphs { gap: 6px; }
+body[data-weight="both"] .cell[title="U+007E"] .g { padding: 0; }
 .code { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -262,7 +264,7 @@ body[data-weight="both"] .grid { grid-template-columns: repeat(auto-fill, minmax
     <div class="grid" id="g-letters" lang="en"></div>
     <h3>숫자 0–9</h3>
     <div class="grid" id="g-digits" lang="en"></div>
-    <h3>기호 31자</h3>
+    <h3>기호 38자</h3>
     <div class="grid" id="g-symbols" lang="en"></div>
   </section>
   <noscript><p class="note">견본과 설정은 JavaScript를 켜야 보입니다.</p></noscript>
@@ -273,11 +275,14 @@ body[data-weight="both"] .grid { grid-template-columns: repeat(auto-fill, minmax
   const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const DIGITS = "0123456789";
   // Same order as SYMBOLS in not4k_font/symbols.py.
-  const SYMBOLS = ".,:;-/%+()'\"!?#&×·—=←→↑↓[]\\`*◇◆";
+  const SYMBOLS = ".…,:;-/%+()'\"!?#&×·—=←→↑↓[]\\`*◇◆<>$^~@";
   const SAMPLES = [
     "PERFECT!  GOOD◇  MISS",
     "ACCURACY 99.50%",
     "SPEED ×1.25 (+7)",
+    "A<4 A>4",
+    "$10 X^2",
+    "4~7 @P1",
     "02:34 / 03:10",
     "\"GOOD!\" 'HIT?'",
     "SONG #4 & REMIX",
